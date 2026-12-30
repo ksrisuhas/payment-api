@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transfer lab · Payment API</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#112d2b;font:16px system-ui,sans-serif}
+main,nav{max-width:1080px;margin:auto;padding:0 26px}nav,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+nav{height:74px;border-bottom:1px solid #cad6d0}nav b{font-size:19px}nav b span{color:#077960;margin-right:12px}
+a{color:#00654f;font-weight:600}h1{font-size:clamp(32px,4vw,50px);letter-spacing:-2px;margin:28px 0 4px;line-height:1.2}
+p{margin:0 0 22px;color:#536762;line-height:1.5}
+.grid{display:grid;grid-template-columns:1fr 1.12fr;gap:18px}
+section{border:1px solid #d4dfd8;border-radius:16px;background:white;padding:24px;min-width:0}
+small{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;font-weight:650}
+strong{display:block;font-size:34px;margin:9px 0 0;font-variant-numeric:tabular-nums}
+code,pre{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+button{background:#08705a;color:white;border:0;padding:12px 16px;font:600 14px system-ui;border-radius:8px;cursor:pointer}
+button:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:default}
+.buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.secondary{color:#134d43;background:#e2f2ea}hr{margin:18px 0;border:0;border-top:1px solid #dae2dc}
+.dark{background:#102e2c;color:#eefcf4;display:flex;flex-direction:column}
+.dark pre{color:#baf4d6;flex:1;margin:22px 0}
+#status{font:bold 13px monospace;padding:5px 10px;border-radius:6px;background:#20544b;color:#a0f2cb}
+#note{font-size:14px;color:#e1f0ea;line-height:1.55}
+.event{display:flex;gap:16px;padding:10px 0;border-top:1px solid #deebe4;align-items:center;font-size:14px}
+.event b{margin-left:auto;white-space:nowrap}.event code{font-size:13px;color:#546963}
+.history{margin:18px 0}.history h2{margin:0 0 14px;font-size:19px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.event code{display:none}section{padding:17px}main,nav{padding:0 14px}nav small{display:none}pre,code{font-size:12px}}
+</style>
+<nav><b><span>⇄</span>Payment API</b><small>Local demo · INR</small><a href="/swagger-ui/index.html">Swagger UI</a></nav>
+<main>
+<h1>Send once. Retry safely.</h1>
+<p>Transfer ₹500 from Asha to Ravi, then replay the request. Compare the receipt and Asha’s balance.</p>
+<div class="grid">
+<section>
+<div class="row"><small>Asha · Account 101</small><code>INR</code></div>
+<strong id="balance">Connecting…</strong><hr>
+<code>POST /api/v1/transfers<br>Idempotency-Key: <span id="key"></span></code>
+<pre id="request"></pre>
+<div class="buttons"><button id="send" disabled>Send ₹500</button><button id="retry" class="secondary" disabled>Retry same key</button><button id="fail" class="secondary" disabled>Try ₹9,999</button></div>
+</section>
+<section class="dark" aria-live="polite">
+<div class="row"><small>API response</small><span id="status">Ready</span></div>
+<pre id="response">Waiting for your first transfer.</pre>
+<div id="note">This demo uses fictional balances. No real money moves.</div></section>
+</div>
+<section class="history"><div class="row"><h2>Account activity</h2><small>Latest 3 transfers</small></div><div id="events"></div></section>
+<p>Each page load uses a new key. The demo database resets when you remove the Compose containers.</p>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let token, busy=false, sent=false;
+const key='demo-'+crypto.randomUUID().slice(0,18);
+const payload={fromAccountId:101,toAccountId:102,amount:500};
+el('key').textContent=key;
+el('request').textContent=JSON.stringify(payload,null,2);
+const money=n=>n.toLocaleString('en-IN',{style:'currency',currency:'INR'});
+async function call(path,body,k){
+ const headers={'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;
+ if(k)headers['Idempotency-Key']=k;
+ const res=await fetch('/api/v1/'+path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
+ const data=await res.json();
+ if(!res.ok&&!k)throw Error(data.message||'Request failed');
+ return [res.status,data];
+}
+async function refresh(){
+ const [,a]=await call('accounts/101/balance');
+ el('balance').textContent=money(a.balance);
+ const [,rows]=await call('accounts/101/transactions?size=3');
+ el('events').replaceChildren();
+ for(const r of rows){
+ const div=document.createElement('div');div.className='event';
+ const debit=r.fromAccountId===101;
+ for(const [tag,value] of [['span',debit?'To Ravi':'From Ravi'],['code',r.transferId],['b',(debit?'−':'+')+money(r.amount)]]){
+ const node=document.createElement(tag);node.textContent=value;div.append(node);}
+ el('events').append(div);
+ }
+}
+function controls(){
+ el('send').disabled=busy||sent||!token;
+ el('retry').disabled=busy||!sent||!token;
+ el('fail').disabled=busy||!token;
+}
+function error(e){el('status').textContent='Unavailable';el('note').textContent=e.message+' · Reload to reconnect.'}
+async function run(fail){
+ busy=true;controls();
+ try{
+ const k=fail?key+'-limit':key,body=fail?{...payload,amount:9999}:payload;
+ el('key').textContent=k;el('request').textContent=JSON.stringify(body,null,2);
+ const [s,data]=await call('transfers',body,k);
+ if(!fail&&s<300)sent=true;
+ el('status').textContent=({201:'201 Created',200:'200 Replayed',422:'422 Rejected'})[s]||String(s);
+ el('response').textContent=JSON.stringify(data,null,2);
+ el('note').textContent=({201:'One debit recorded. Retry with the same key to recover this receipt.',200:'Same transfer ID. The balance and activity list stay unchanged.',422:'Insufficient funds. No new activity or balance change.'})[s]||'Check the response.';
+ await refresh();
+ }catch(e){error(e)}finally{busy=false;controls()}
+}
+el('send').onclick=el('retry').onclick=()=>run(false);
+el('fail').onclick=()=>run(true);
+(async()=>{const [,auth]=await call('auth/login',{email:'asha@example.test',password:'Demo-wallet-2026'});token=auth.accessToken;await refresh();controls()})().catch(error);
+</script></html>

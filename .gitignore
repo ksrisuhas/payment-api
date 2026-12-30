@@ -31,4 +31,12 @@ build/
 
 ### VS Code ###
 .vscode/
-src/main/resources/application.properties
+
+.env
+.env.*
+!.env.example
+application-local.*
+*.log
+*.pem
+.attach_pid*
+__pycache__/

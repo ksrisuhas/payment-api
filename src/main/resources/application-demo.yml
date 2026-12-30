@@ -1,0 +1,3 @@
+spring.application.name: payment-api-demo
+springdoc.swagger-ui.tags-sorter: alpha
+spring.web.resources.static-locations: classpath:/demo/,classpath:/META-INF/resources/
