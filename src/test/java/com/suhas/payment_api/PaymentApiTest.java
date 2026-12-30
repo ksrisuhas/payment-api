@@ -451,4 +451,78 @@ class PaymentApiTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.paths['/api/v1/transfers']").exists());
   }
+
+  @Test
+  void rejectFractionalIdentifiers() throws Exception {
+    pay("fraction", DATA.replace("101", "101.5")).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void invalidRegistrationBytes() throws Exception {
+    mvc.perform(
+            post(AUTH + "/register")
+                .contentType("application/json")
+                .content("{\"email\":\"j@example.test\",\"password\":\"" + "₹".repeat(25) + "\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void foreignReceiptHidden() throws Exception {
+    db.update("INSERT INTO accounts (id,user_id,name) VALUES(777,2,'second')");
+    try {
+      var r = service.transfer(2, "foreign", request(102, 777, "1")).receipt();
+      read("/transfers/" + r.transferId()).andExpect(status().isNotFound());
+      read("/transfers").andExpect(jsonPath("$.length()").value(0));
+    } finally {
+      reset();
+      db.update("DELETE FROM accounts WHERE id=777");
+    }
+  }
+
+  @Test
+  void failureAfterDebit() {
+    db.update("UPDATE accounts SET status='FROZEN' WHERE id=102");
+    assertThrows(Problem.class, () -> service.transfer(1, "invalid", request(101, 102, "10")));
+    balance(101, "2000.00");
+    balance(102, "1000.00");
+    assertEquals(0, rows("transfers"));
+    assertEquals(0, rows("idempotency_records"));
+  }
+
+  @Test
+  void demoPage() throws Exception {
+    mvc.perform(get("/demo.html")).andExpect(status().isOk());
+  }
+
+  @Autowired org.springframework.transaction.PlatformTransactionManager tx;
+
+  @ParameterizedTest
+  @ValueSource(strings = {"125.25", "-1.00", "0.001"})
+  void migration(String amount) throws Exception {
+    String sql =
+        java.nio.file.Files.readString(java.nio.file.Path.of("scripts/import-openings.sql"));
+    db.execute(
+        "CREATE TABLE verified_openings(legacy_id BIGINT PRIMARY KEY,owner_id BIGINT NOT NULL,label"
+            + " VARCHAR(80) NOT NULL,opening DECIMAL(30,10) NOT NULL)");
+    try {
+      db.update("INSERT INTO verified_openings VALUES (8001,1,'Legacy',?)", new BigDecimal(amount));
+      var template = new org.springframework.transaction.support.TransactionTemplate(tx);
+      Runnable run =
+          () ->
+              template.executeWithoutResult(
+                  status -> {
+                    for (String statement : sql.split(";"))
+                      if (!statement.isBlank()) db.execute(statement);
+                    balance(8001, "125.25");
+                    assertEquals(0, ledger.mismatches());
+                    status.setRollbackOnly();
+                  });
+      if (amount.equals("125.25")) run.run();
+      else assertThrows(org.springframework.dao.DataAccessException.class, run::run);
+      assertEquals(
+          0, db.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=8001", Integer.class));
+    } finally {
+      db.execute("DROP TABLE verified_openings");
+    }
+  }
 }
