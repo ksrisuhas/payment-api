@@ -1,0 +1,9 @@
+{
+  "transferId": "9a173ce4-5d33-4390-a14d-2c8d8ef54ac4",
+  "fromAccountId": 101,
+  "toAccountId": 102,
+  "amount": 500.0,
+  "currency": "INR",
+  "status": "COMPLETED",
+  "timestamp": "2026-12-30T02:27:22.747646Z"
+}

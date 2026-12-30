@@ -26,6 +26,8 @@ def call(path, data=None, status=200, key=None):
 
 
 if __name__ == "__main__":
+    with urlopen(base + "/demo.html", timeout=15) as demo:
+        assert b"Retry same key" in demo.read()
     with urlopen(base + "/v3/api-docs", timeout=15) as response:
         assert len(json.load(response)["paths"]) >= 9
     call("/accounts", status=401)

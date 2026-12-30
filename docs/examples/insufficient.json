@@ -1,0 +1,7 @@
+{
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "message": "Insufficient available balance",
+  "path": "/api/v1/transfers",
+  "requestId": "731bdf8f-1059-4117-ab8a-390694f17478"
+}

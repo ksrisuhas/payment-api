@@ -11,6 +11,7 @@ spring:
   flyway:
     clean-disabled: true
   jackson.deserialization.fail-on-unknown-properties: true
+  jackson.deserialization.accept-float-as-int: false
 payment.jwt-secret: ${JWT_SECRET:}
 management:
   endpoints.web.exposure.include: health
