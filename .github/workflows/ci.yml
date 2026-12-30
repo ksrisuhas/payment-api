@@ -17,6 +17,8 @@ jobs:
         run: ./mvnw -B -ntp com.spotify.fmt:fmt-maven-plugin:2.25:check
       - name: Run unit and MySQL integration tests with coverage gate
         run: ./mvnw -B -ntp clean verify
+      - name: Scan the packaged dependency tree for high and critical advisories
+        run: docker run --rm -v "$PWD/target:/artifacts:ro" aquasec/trivy:0.69.3 fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /artifacts/payment-api-0.0.1-SNAPSHOT.jar
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -38,14 +40,6 @@ jobs:
         run: docker compose logs api
       - if: always()
         run: docker compose down -v
-  dependencies:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: high
   secrets:
     runs-on: ubuntu-latest
     steps:
