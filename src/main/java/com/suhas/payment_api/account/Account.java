@@ -26,6 +26,10 @@ public class Account {
     this.name = name.strip();
   }
 
+  public BigDecimal currentBalance() {
+    return balance;
+  }
+
   public long id() {
     return id;
   }

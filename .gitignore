@@ -38,3 +38,4 @@ build/
 application-local.*
 *.log
 *.pem
+.attach_pid*
