@@ -1,0 +1,2 @@
+spring.application.name: payment-api-demo
+springdoc.swagger-ui.tags-sorter: alpha
